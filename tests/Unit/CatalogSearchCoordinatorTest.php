@@ -460,6 +460,8 @@ class CatalogSearchCoordinatorTest extends TestCase
         $this->assertSame('089999', $normalized['provider']['contact']['phone']);
         $this->assertSame('Jl. Kenangan No. 5', $normalized['provider']['location']['address']);
         $this->assertSame(-7.1, $normalized['provider']['location']['latitude']);
+        $this->assertArrayHasKey('attributes', $normalized);
+        $this->assertNull($normalized['attributes']);
     }
 
     public function test_handles_per_source_timeout(): void
@@ -707,5 +709,74 @@ class CatalogSearchCoordinatorTest extends TestCase
         $this->assertSame('item-sse-1', $item['id']);
         $this->assertArrayHasKey('attributes', $item);
         $this->assertSame($attributes, $item['attributes']);
+    }
+
+    public function test_normalizes_and_preserves_empty_array_attributes(): void
+    {
+        $coordinator = new CatalogSearchCoordinator([]);
+
+        $rawItem = [
+            'id' => 'item-empty-attr',
+            'name' => 'Item Atribut Kosong',
+            'price' => 20000,
+            'attributes' => [],
+        ];
+
+        $normalized = $coordinator->normalizeItem($rawItem, 'test');
+
+        $this->assertNotNull($normalized);
+        $this->assertArrayHasKey('attributes', $normalized);
+        $this->assertSame([], $normalized['attributes']);
+    }
+
+    public function test_offer_attributes_is_never_used_as_fallback(): void
+    {
+        $coordinator = new CatalogSearchCoordinator([]);
+
+        $dummyOfferAttributes = ['aroma' => 'Melati', 'durasi' => 24];
+
+        // 1. item.attributes is missing, but offer.attributes contains valid array -> must be null
+        $itemMissing = [
+            'id' => 'item-no-root-attr',
+            'name' => 'Item Tanpa Root Attributes',
+            'price' => 15000,
+            'offer' => [
+                'attributes' => $dummyOfferAttributes,
+            ],
+        ];
+        $normMissing = $coordinator->normalizeItem($itemMissing, 'test');
+        $this->assertNotNull($normMissing);
+        $this->assertArrayHasKey('attributes', $normMissing);
+        $this->assertNull($normMissing['attributes']);
+
+        // 2. item.attributes is null, but offer.attributes contains valid array -> must be null
+        $itemNull = [
+            'id' => 'item-null-root-attr',
+            'name' => 'Item Null Root Attributes',
+            'price' => 15000,
+            'attributes' => null,
+            'offer' => [
+                'attributes' => $dummyOfferAttributes,
+            ],
+        ];
+        $normNull = $coordinator->normalizeItem($itemNull, 'test');
+        $this->assertNotNull($normNull);
+        $this->assertArrayHasKey('attributes', $normNull);
+        $this->assertNull($normNull['attributes']);
+
+        // 3. item.attributes is string, but offer.attributes contains valid array -> must be null
+        $itemString = [
+            'id' => 'item-str-root-attr',
+            'name' => 'Item String Root Attributes',
+            'price' => 15000,
+            'attributes' => 'string_tidak_valid',
+            'offer' => [
+                'attributes' => $dummyOfferAttributes,
+            ],
+        ];
+        $normString = $coordinator->normalizeItem($itemString, 'test');
+        $this->assertNotNull($normString);
+        $this->assertArrayHasKey('attributes', $normString);
+        $this->assertNull($normString['attributes']);
     }
 }

@@ -285,7 +285,7 @@ class CatalogSearchCoordinator
             : 'unavailable';
 
         // Attributes normalization: preserve valid array structures intact, fallback to null
-        $rawAttributes = $item['attributes'] ?? $item['offer']['attributes'] ?? null;
+        $rawAttributes = $item['attributes'] ?? null;
         $attributes = is_array($rawAttributes) ? $rawAttributes : null;
 
         return [
