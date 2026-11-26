@@ -184,6 +184,10 @@ class CatalogSearchCoordinatorTest extends TestCase
 
         // Source assertion
         $this->assertSame('custom_source', $normalized['source']['code']);
+
+        // Attributes assertion (defaults to null when omitted)
+        $this->assertArrayHasKey('attributes', $normalized);
+        $this->assertNull($normalized['attributes']);
     }
 
     public function test_price_validation_converts_numeric_to_integer_rupiah(): void
@@ -409,6 +413,9 @@ class CatalogSearchCoordinatorTest extends TestCase
         $this->assertNull($provider['location']['latitude']);
         $this->assertArrayHasKey('longitude', $provider['location']);
         $this->assertNull($provider['location']['longitude']);
+
+        $this->assertArrayHasKey('attributes', $normalized);
+        $this->assertNull($normalized['attributes']);
     }
 
     public function test_normalizes_legacy_adapter_format_gracefully(): void
@@ -490,5 +497,215 @@ class CatalogSearchCoordinatorTest extends TestCase
         $this->assertNotEmpty($failedEvents);
         $failed = reset($failedEvents);
         $this->assertSame('SOURCE_TIMEOUT', $failed['payload']['error_code']);
+    }
+
+    public function test_normalizes_and_preserves_associative_attributes_intact(): void
+    {
+        $coordinator = new CatalogSearchCoordinator([]);
+
+        $attributes = [
+            'porsi' => 'Besar',
+            'tingkat_pedas' => 'Sedang',
+            'halal' => true,
+            'kalori' => 450,
+        ];
+
+        $rawItem = [
+            'id' => 'item-attr-1',
+            'code' => 'ITM-ATTR-01',
+            'name' => 'Nasi Goreng Spesial',
+            'category' => 'Kuliner',
+            'summary' => 'Nasi goreng dengan bumbu pilihan',
+            'price' => 35000,
+            'availability' => 'available',
+            'attributes' => $attributes,
+            'provider' => [
+                'id' => 'prov-10',
+                'name' => 'Warung Enak',
+            ],
+            'source' => [
+                'code' => 'larissama',
+            ],
+        ];
+
+        $normalized = $coordinator->normalizeItem($rawItem, 'fallback');
+
+        $this->assertNotNull($normalized);
+        $this->assertArrayHasKey('attributes', $normalized);
+        $this->assertSame($attributes, $normalized['attributes']);
+
+        // Verify other canonical fields remain intact
+        $this->assertSame('item-attr-1', $normalized['id']);
+        $this->assertSame('ITM-ATTR-01', $normalized['code']);
+        $this->assertSame('Nasi Goreng Spesial', $normalized['name']);
+        $this->assertSame('Kuliner', $normalized['category']);
+        $this->assertSame('Nasi goreng dengan bumbu pilihan', $normalized['summary']);
+        $this->assertSame(35000, $normalized['price']['amount']);
+        $this->assertSame('available', $normalized['availability']);
+        $this->assertSame('prov-10', $normalized['provider']['id']);
+        $this->assertSame('Warung Enak', $normalized['provider']['name']);
+        $this->assertSame('larissama', $normalized['source']['code']);
+    }
+
+    public function test_normalizes_and_preserves_nested_attributes_intact(): void
+    {
+        $coordinator = new CatalogSearchCoordinator([]);
+
+        $nestedAttributes = [
+            'dimensi' => [
+                'panjang' => 12.5,
+                'lebar' => 8.0,
+                'satuan' => 'meter',
+            ],
+            'fasilitas' => ['listrik', 'pdam', 'carport'],
+            'spesifikasi' => [
+                'kamar' => [
+                    'utama' => [
+                        'ac' => true,
+                        'kamar_mandi_dalam' => true,
+                    ],
+                    'anak' => [
+                        'ac' => false,
+                    ],
+                ],
+            ],
+        ];
+
+        $rawItem = [
+            'id' => 'prop-01',
+            'name' => 'Rumah Minimalis',
+            'price' => 500000000,
+            'attributes' => $nestedAttributes,
+        ];
+
+        $normalized = $coordinator->normalizeItem($rawItem, 'aset');
+
+        $this->assertNotNull($normalized);
+        $this->assertArrayHasKey('attributes', $normalized);
+        $this->assertSame($nestedAttributes, $normalized['attributes']);
+    }
+
+    public function test_normalizes_and_preserves_numeric_array_attributes_intact(): void
+    {
+        $coordinator = new CatalogSearchCoordinator([]);
+
+        $numericAttributes = ['Cuci Kering', 'Setrika Uap', 'Pewangi Premium'];
+
+        $rawItem = [
+            'id' => 'lnd-01',
+            'name' => 'Paket Laundry Lengkap',
+            'price' => 20000,
+            'attributes' => $numericAttributes,
+        ];
+
+        $normalized = $coordinator->normalizeItem($rawItem, 'laundry');
+
+        $this->assertNotNull($normalized);
+        $this->assertArrayHasKey('attributes', $normalized);
+        $this->assertSame($numericAttributes, $normalized['attributes']);
+    }
+
+    public function test_attributes_defaults_to_null_when_missing(): void
+    {
+        $coordinator = new CatalogSearchCoordinator([]);
+
+        $rawItem = [
+            'id' => 'no-attr-1',
+            'name' => 'Item Tanpa Atribut',
+            'price' => 15000,
+        ];
+
+        $normalized = $coordinator->normalizeItem($rawItem, 'test');
+
+        $this->assertNotNull($normalized);
+        $this->assertArrayHasKey('attributes', $normalized);
+        $this->assertNull($normalized['attributes']);
+    }
+
+    public function test_attributes_defaults_to_null_when_invalid_type(): void
+    {
+        $coordinator = new CatalogSearchCoordinator([]);
+
+        $invalidTypes = [
+            'string' => 'teks atribut tidak valid',
+            'integer' => 12345,
+            'float' => 99.99,
+            'boolean_true' => true,
+            'boolean_false' => false,
+            'null' => null,
+        ];
+
+        foreach ($invalidTypes as $label => $invalidValue) {
+            $rawItem = [
+                'id' => 'item-inv-'.$label,
+                'name' => 'Item Invalid '.$label,
+                'price' => 10000,
+                'attributes' => $invalidValue,
+            ];
+
+            $normalized = $coordinator->normalizeItem($rawItem, 'test');
+
+            $this->assertNotNull($normalized, "Item should not be rejected when attributes is {$label}");
+            $this->assertArrayHasKey('attributes', $normalized, "attributes key must exist when attributes is {$label}");
+            $this->assertNull($normalized['attributes'], "attributes must be null when input is {$label}");
+        }
+    }
+
+    public function test_item_with_attributes_is_streamed_via_sse_source_result(): void
+    {
+        $attributes = [
+            'porsi' => 'Besar',
+            'level_pedas' => 5,
+            'ekstra' => ['telur', 'kerupuk'],
+        ];
+
+        $adapter = new class($attributes) implements SourceAdapterInterface
+        {
+            public function __construct(private array $attr) {}
+
+            public function getSourceCode(): string
+            {
+                return 'test_source';
+            }
+
+            public function getSourceName(): string
+            {
+                return 'Test Source';
+            }
+
+            public function search(string $query, int $limit = 20): array
+            {
+                return [
+                    'status' => 'completed',
+                    'data' => [
+                        [
+                            'id' => 'item-sse-1',
+                            'name' => 'Produk SSE '.$query,
+                            'price' => 25000,
+                            'attributes' => $this->attr,
+                        ],
+                    ],
+                ];
+            }
+        };
+
+        $coordinator = new CatalogSearchCoordinator([$adapter]);
+
+        $events = [];
+        $coordinator->executeStream('search_sse_test', 'nasi', 10, function (string $event, array $payload) use (&$events): void {
+            $events[] = ['event' => $event, 'payload' => $payload];
+        });
+
+        $sourceResultEvents = array_values(array_filter($events, fn ($e) => $e['event'] === 'source_result'));
+        $this->assertCount(1, $sourceResultEvents);
+
+        $payload = $sourceResultEvents[0]['payload'];
+        $this->assertSame('completed', $payload['status']);
+        $this->assertCount(1, $payload['data']);
+
+        $item = $payload['data'][0];
+        $this->assertSame('item-sse-1', $item['id']);
+        $this->assertArrayHasKey('attributes', $item);
+        $this->assertSame($attributes, $item['attributes']);
     }
 }

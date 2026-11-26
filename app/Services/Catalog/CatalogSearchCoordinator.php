@@ -284,6 +284,10 @@ class CatalogSearchCoordinator
             ? 'available'
             : 'unavailable';
 
+        // Attributes normalization: preserve valid array structures intact, fallback to null
+        $rawAttributes = $item['attributes'] ?? $item['offer']['attributes'] ?? null;
+        $attributes = is_array($rawAttributes) ? $rawAttributes : null;
+
         return [
             'id' => $id,
             'code' => isset($item['code']) && is_string($item['code']) ? $item['code'] : (isset($item['offer']['code']) && is_string($item['offer']['code']) ? $item['offer']['code'] : null),
@@ -314,6 +318,7 @@ class CatalogSearchCoordinator
             'source' => [
                 'code' => (string) ($item['source']['code'] ?? $fallbackSourceCode),
             ],
+            'attributes' => $attributes,
         ];
     }
 
