@@ -2,6 +2,7 @@ name: uih-dev
 
 services:
   app:
+    restart: unless-stopped
     build:
       context: .
       dockerfile: Dockerfile
@@ -51,6 +52,7 @@ services:
           - uih-api
 
   db:
+    restart: unless-stopped
     image: mysql:8.0.40
     environment:
       MYSQL_DATABASE: ${DB_DATABASE:-uih_development}
