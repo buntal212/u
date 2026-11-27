@@ -278,11 +278,20 @@ class CatalogSearchCoordinator
         $latitude = isset($rawLocation['latitude']) && is_numeric($rawLocation['latitude']) ? (float) $rawLocation['latitude'] : null;
         $longitude = isset($rawLocation['longitude']) && is_numeric($rawLocation['longitude']) ? (float) $rawLocation['longitude'] : null;
 
-        // Availability normalization
+        // Availability normalization: preserve explicit available/unavailable, fallback to operational_status, otherwise null
         $rawAvailability = $item['availability'] ?? null;
-        $availability = ($rawAvailability === 'available' || $rawAvailability === true || ($item['operational_status'] ?? null) === 'open')
-            ? 'available'
-            : 'unavailable';
+        $availability = match (true) {
+            $rawAvailability === 'available',
+            $rawAvailability === true => 'available',
+
+            $rawAvailability === 'unavailable',
+            $rawAvailability === false => 'unavailable',
+
+            ($item['operational_status'] ?? null) === 'open' => 'available',
+            ($item['operational_status'] ?? null) === 'closed' => 'unavailable',
+
+            default => null,
+        };
 
         // Attributes normalization: preserve valid array structures intact, fallback to null
         $rawAttributes = $item['attributes'] ?? null;

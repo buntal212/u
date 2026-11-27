@@ -416,6 +416,9 @@ class CatalogSearchCoordinatorTest extends TestCase
 
         $this->assertArrayHasKey('attributes', $normalized);
         $this->assertNull($normalized['attributes']);
+
+        $this->assertArrayHasKey('availability', $normalized);
+        $this->assertNull($normalized['availability']);
     }
 
     public function test_normalizes_legacy_adapter_format_gracefully(): void
@@ -778,5 +781,100 @@ class CatalogSearchCoordinatorTest extends TestCase
         $this->assertNotNull($normString);
         $this->assertArrayHasKey('attributes', $normString);
         $this->assertNull($normString['attributes']);
+    }
+
+    public function test_normalizes_availability_tri_state_correctly(): void
+    {
+        $coordinator = new CatalogSearchCoordinator([]);
+
+        // 1. String 'available' -> 'available'
+        $item1 = ['id' => '1', 'name' => 'Item 1', 'price' => 10000, 'availability' => 'available'];
+        $norm1 = $coordinator->normalizeItem($item1, 'test');
+        $this->assertNotNull($norm1);
+        $this->assertSame('available', $norm1['availability']);
+
+        // 2. Boolean true -> 'available'
+        $item2 = ['id' => '2', 'name' => 'Item 2', 'price' => 10000, 'availability' => true];
+        $norm2 = $coordinator->normalizeItem($item2, 'test');
+        $this->assertNotNull($norm2);
+        $this->assertSame('available', $norm2['availability']);
+
+        // 3. String 'unavailable' -> 'unavailable'
+        $item3 = ['id' => '3', 'name' => 'Item 3', 'price' => 10000, 'availability' => 'unavailable'];
+        $norm3 = $coordinator->normalizeItem($item3, 'test');
+        $this->assertNotNull($norm3);
+        $this->assertSame('unavailable', $norm3['availability']);
+
+        // 4. Boolean false -> 'unavailable'
+        $item4 = ['id' => '4', 'name' => 'Item 4', 'price' => 10000, 'availability' => false];
+        $norm4 = $coordinator->normalizeItem($item4, 'test');
+        $this->assertNotNull($norm4);
+        $this->assertSame('unavailable', $norm4['availability']);
+
+        // 5. operational_status: 'open' fallback when availability missing -> 'available'
+        $item5 = ['id' => '5', 'name' => 'Item 5', 'price' => 10000, 'operational_status' => 'open'];
+        $norm5 = $coordinator->normalizeItem($item5, 'test');
+        $this->assertNotNull($norm5);
+        $this->assertSame('available', $norm5['availability']);
+
+        // 6. operational_status: 'closed' fallback when availability missing -> 'unavailable'
+        $item6 = ['id' => '6', 'name' => 'Item 6', 'price' => 10000, 'operational_status' => 'closed'];
+        $norm6 = $coordinator->normalizeItem($item6, 'test');
+        $this->assertNotNull($norm6);
+        $this->assertSame('unavailable', $norm6['availability']);
+
+        // 7. availability missing / omitted -> null
+        $item7 = ['id' => '7', 'name' => 'Item 7', 'price' => 10000];
+        $norm7 = $coordinator->normalizeItem($item7, 'test');
+        $this->assertNotNull($norm7);
+        $this->assertArrayHasKey('availability', $norm7);
+        $this->assertNull($norm7['availability']);
+
+        // 8. availability explicit null -> null
+        $item8 = ['id' => '8', 'name' => 'Item 8', 'price' => 10000, 'availability' => null];
+        $norm8 = $coordinator->normalizeItem($item8, 'test');
+        $this->assertNotNull($norm8);
+        $this->assertArrayHasKey('availability', $norm8);
+        $this->assertNull($norm8['availability']);
+
+        // 9. Unrecognized availability without operational_status -> null
+        $unrecognizedValues = ['ready', 'habis', 'in_stock', 1, 0, 'AVAILABLE', ['status' => 'ok']];
+        foreach ($unrecognizedValues as $idx => $val) {
+            $itemUnrec = ['id' => "unrec-{$idx}", 'name' => 'Item Unrec', 'price' => 10000, 'availability' => $val];
+            $normUnrec = $coordinator->normalizeItem($itemUnrec, 'test');
+            $this->assertNotNull($normUnrec);
+            $this->assertArrayHasKey('availability', $normUnrec);
+            $this->assertNull($normUnrec['availability'], 'Expected null for unrecognized availability value: '.var_export($val, true));
+        }
+
+        // 10. Explicit valid availability takes precedence over operational_status
+        $itemPrecedence1 = ['id' => 'p1', 'name' => 'Item P1', 'price' => 10000, 'availability' => 'available', 'operational_status' => 'closed'];
+        $normP1 = $coordinator->normalizeItem($itemPrecedence1, 'test');
+        $this->assertSame('available', $normP1['availability']);
+
+        $itemPrecedence2 = ['id' => 'p2', 'name' => 'Item P2', 'price' => 10000, 'availability' => 'unavailable', 'operational_status' => 'open'];
+        $normP2 = $coordinator->normalizeItem($itemPrecedence2, 'test');
+        $this->assertSame('unavailable', $normP2['availability']);
+
+        $itemPrecedence3 = ['id' => 'p3', 'name' => 'Item P3', 'price' => 10000, 'availability' => true, 'operational_status' => 'closed'];
+        $normP3 = $coordinator->normalizeItem($itemPrecedence3, 'test');
+        $this->assertSame('available', $normP3['availability']);
+
+        $itemPrecedence4 = ['id' => 'p4', 'name' => 'Item P4', 'price' => 10000, 'availability' => false, 'operational_status' => 'open'];
+        $normP4 = $coordinator->normalizeItem($itemPrecedence4, 'test');
+        $this->assertSame('unavailable', $normP4['availability']);
+
+        // 11. Unrecognized availability falls back to operational_status if valid
+        $itemFallback1 = ['id' => 'fb1', 'name' => 'Item FB1', 'price' => 10000, 'availability' => 'unknown_state', 'operational_status' => 'open'];
+        $normFB1 = $coordinator->normalizeItem($itemFallback1, 'test');
+        $this->assertSame('available', $normFB1['availability']);
+
+        $itemFallback2 = ['id' => 'fb2', 'name' => 'Item FB2', 'price' => 10000, 'availability' => 'unknown_state', 'operational_status' => 'closed'];
+        $normFB2 = $coordinator->normalizeItem($itemFallback2, 'test');
+        $this->assertSame('unavailable', $normFB2['availability']);
+
+        $itemFallback3 = ['id' => 'fb3', 'name' => 'Item FB3', 'price' => 10000, 'availability' => 'unknown_state', 'operational_status' => 'unknown'];
+        $normFB3 = $coordinator->normalizeItem($itemFallback3, 'test');
+        $this->assertNull($normFB3['availability']);
     }
 }
