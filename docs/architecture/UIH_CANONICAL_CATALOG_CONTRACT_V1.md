@@ -170,6 +170,35 @@ UIH dan Temuka tidak boleh mengganti gambar item dengan logo provider secara oto
 | `location.latitude` | number/null | Ya | Koordinat lintang |
 | `location.longitude` | number/null | Ya | Koordinat bujur |
 
+### 5.5 Standar Semantik Lokasi Lintas ASU
+
+Struktur lokasi kanonik pada Canonical Catalog v1 ditempatkan secara konsisten di dalam `provider.location`. Untuk mendukung keragaman karakteristik penawaran lintas domain ASU (makanan/minuman, jasa/layanan, properti/aset fisik), berlaku aturan semantik berikut:
+
+1. **Struktur Tetap di `provider.location`:**
+   - Kontrak kanonik v1 tidak menambahkan envelope lokasi baru di root item atau field alternatif, dan tidak menaikkan versi skema ke v2.
+   - Objek `location` terdiri dari `address` (string/null), `latitude` (number/null), dan `longitude` (number/null).
+
+2. **Tanggung Jawab Pemetaan Berada di ASU:**
+   - Masing-masing ASU bertanggung jawab menentukan sumber lokasi yang paling relevan dengan penawarannya dan memetakannya ke `provider.location` sebelum dikirimkan ke UIH.
+
+3. **Aturan Penentuan Sumber Lokasi oleh ASU:**
+   - **Lokasi Melekat pada Item (Item-centric / Physical Asset):** Jika item penawaran memiliki lokasi fisik spesifik (misalnya sewa aset, properti, tanah, atau kendaraan), ASU mengambil koordinat dan alamat item fisik tersebut lalu memetakannya ke `provider.location`.
+   - **Lokasi Melekat pada Provider (Provider-centric / Outlet / Warung):** Jika penawaran melekat pada gerai atau warung penyedia (misalnya menu makanan/minuman pada Larissama atau toko ritel), ASU menggunakan lokasi fisik warung/gerai penyedia.
+   - **Penawaran Berupa Layanan (Service-centric):** Untuk penawaran jasa (misalnya laundry atau bengkel), ASU menentukan lokasi yang paling relevan bagi konsumen publik (misalnya lokasi outlet penerimaan, drop-point, atau workshop penyedia) sesuai karakteristik layanan tersebut.
+
+4. **Penanganan Lokasi Tidak Tersedia (Unknown / Missing):**
+   - Jika lokasi tidak tersedia atau koordinat belum diketahui, field `address`, `latitude`, dan `longitude` tetap wajib disediakan dalam objek `provider.location` dengan nilai `null`.
+   - Sistem dan konsumen tidak boleh berasumsi koordinat default (misal 0, 0) jika data tidak tersedia.
+
+5. **Peran UIH (Normalisasi & Passthrough Murni):**
+   - UIH bertugas menormalisasi dan meneruskan data lokasi apa adanya ke consumer (Temuka).
+   - UIH tidak boleh menebak sumber lokasi, mengubah semantik, maupun membedah apakah koordinat tersebut merupakan milik gerai penyedia atau item fisik.
+   - *Kompatibilitas Mundur:* Normalizer UIH (`CatalogSearchCoordinator::normalizeItem`) tetap mempertahankan fallback pembacaan dari root `item.location` demi kompatibilitas adapter/mock lama, namun implementasi adapter ASU baru wajib mengirimkannya di dalam `provider.location`.
+
+6. **Peran Temuka (Konsumen Agnostik):**
+   - Temuka bertindak sebagai konsumen agnostik yang cukup membaca `provider.location` untuk menampilkan teks alamat atau merender pin pada peta.
+   - Temuka tidak perlu mengetahui dan tidak boleh bergantung pada asal-usul sumber data lokasi internal ASU.
+
 ## 6. Identitas dan Routing
 
 Identitas kanonik menggunakan kombinasi:
@@ -200,6 +229,7 @@ Tuple ini merupakan **kesiapan identitas/routing**, bukan kontrak transaksi fina
 
 - `available`: item boleh ditampilkan sebagai tersedia untuk publik.
 - `unavailable`: item dikenal, tetapi saat ini tidak tersedia.
+- `null`: status ketersediaan tidak diketahui, tidak disediakan oleh ASU, atau bernilai kosong.
 
 Untuk Larissama, item hanya boleh berstatus `available` jika seluruh syarat publik terpenuhi:
 

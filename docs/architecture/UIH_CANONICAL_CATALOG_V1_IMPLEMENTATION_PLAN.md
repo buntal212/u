@@ -55,7 +55,7 @@ Saat ini, normalisasi item dilakukan oleh method `CatalogSearchCoordinator::norm
    - `meta.total`: Event `source_result` mengirimkan `items_count`, bukan objek `meta: { total: N }`.
 2. **Struktur Bersarang yang Perlu Dibenahi (Legacy Nesting):**
    - Atribut produk dibungkus objek `offer` (`offer.id`, `offer.name`, dll). Kontrak v1 meratakannya langsung ke level item (`id`, `name`, dll).
-   - `contact` dan `location` diletakkan di root item, padahal secara semantik keduanya adalah atribut milik **provider** (warung/penyedia).
+   - `contact` dan `location` diletakkan di root item pada format legacy. Pada Canonical v1, keduanya ditempatkan di dalam `provider`. Khusus untuk `provider.location`, field ini berfungsi sebagai wadah kanonik tunggal lokasi penawaran; ASU bertanggung jawab memetakan lokasi relevan (lokasi gerai/warung untuk F&B, lokasi fisik properti/aset untuk persewaan fisik, atau titik outlet/drop-point untuk jasa) ke dalam `provider.location`.
    - `image` saat ini bertipe `string|null` (URL langsung). Kontrak v1 menetapkannya sebagai objek nullable `{"url": "..."}|null`.
    - `operational_status` ada di root item; kontrak v1 menyederhanakannya menjadi enum `availability` (`available` | `unavailable`).
    - `contact.email` dan `location.type` tidak termasuk dalam spesifikasi katalog publik v1.

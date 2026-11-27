@@ -59,36 +59,49 @@ data: <json_string>
    ```json
    {
      "search_id": "search_1730700000_abcde",
-     "source": "mock_larissama",
      "status": "completed",
-     "items_count": 2,
+     "source": {
+       "code": "mock_larissama",
+       "name": "Mock Larissama"
+     },
+     "meta": {
+       "total": 1
+     },
+     "items_count": 1,
      "data": [
        {
-         "source": { "code": "mock_larissama" },
-         "offer": {
-           "id": "larissama-1",
-           "name": "Nasi Goreng Spesial",
-           "type": "product",
-           "summary": "Nasi goreng spesial dengan telur dan ayam suwir"
+         "id": "larissama-1",
+         "code": "MKN-001",
+         "name": "Nasi Goreng Spesial",
+         "category": "Makanan",
+         "summary": "Nasi goreng spesial dengan telur dan ayam suwir",
+         "price": {
+           "amount": 25000,
+           "currency": "IDR"
          },
-         "provider": {
-           "id": "tenant-01",
-           "name": "Warung Bu Rina"
-         },
-         "image": "https://images.unsplash.com/photo-1512058564366-18510be2db19?w=600&auto=format&fit=crop&q=80",
-         "contact": {
-           "phone": "+6281234567890",
-           "whatsapp": "+6281234567890",
-           "email": null
-         },
-         "location": {
-           "address": "Jl. Kaliurang KM 5, Sleman",
-           "latitude": -7.7654,
-           "longitude": 110.3812,
-           "type": "outlet"
+         "image": {
+           "url": "https://images.unsplash.com/photo-1512058564366-18510be2db19?w=600&auto=format&fit=crop&q=80"
          },
          "availability": "available",
-         "operational_status": "open"
+         "provider": {
+           "id": "tenant-01",
+           "code": "WRG-01",
+           "name": "Warung Bu Rina",
+           "image": null,
+           "contact": {
+             "phone": "+6281234567890",
+             "whatsapp": "+6281234567890"
+           },
+           "location": {
+             "address": "Jl. Kaliurang KM 5, Sleman",
+             "latitude": -7.7654,
+             "longitude": 110.3812
+           }
+         },
+         "source": {
+           "code": "mock_larissama"
+         },
+         "attributes": null
        }
      ]
    }
