@@ -40,5 +40,7 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="CATALOG_SOURCE_MODE" value="mock" force="true"/>
+        <env name="ASU_SOURCES" value="" force="true"/>
     </php>
 </phpunit>

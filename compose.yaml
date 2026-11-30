@@ -34,6 +34,8 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in the ignored .env file}
       DB_URL: ""
       COMPOSER_HOME: /tmp/composer
+      CATALOG_SOURCE_MODE: ${CATALOG_SOURCE_MODE:-dynamic}
+      ASU_SOURCES: ${ASU_SOURCES:-}
     command: ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000"]
     healthcheck:
       test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8000/api/v1/health') === false ? 1 : 0);"]
