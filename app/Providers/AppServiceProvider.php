@@ -2,6 +2,7 @@
 
 namespace App\Providers;
 
+use App\Services\Catalog\CatalogDiscoveryCoordinator;
 use App\Services\Catalog\CatalogSearchCoordinator;
 use App\Services\Catalog\CatalogSourceConfigParser;
 use App\Services\Catalog\CatalogSourceRegistry;
@@ -33,6 +34,17 @@ class AppServiceProvider extends ServiceProvider
             $registry = $app->make(CatalogSourceRegistry::class);
 
             return new CatalogSearchCoordinator(
+                adapters: $registry->getAdapters(),
+                perSourceTimeoutSeconds: (float) config('catalog.per_source_timeout', 2.0),
+                globalTimeoutSeconds: (float) config('catalog.global_timeout', 5.0),
+                logger: $app->make('log')
+            );
+        });
+
+        $this->app->singleton(CatalogDiscoveryCoordinator::class, function (Application $app) {
+            $registry = $app->make(CatalogSourceRegistry::class);
+
+            return new CatalogDiscoveryCoordinator(
                 adapters: $registry->getAdapters(),
                 perSourceTimeoutSeconds: (float) config('catalog.per_source_timeout', 2.0),
                 globalTimeoutSeconds: (float) config('catalog.global_timeout', 5.0),

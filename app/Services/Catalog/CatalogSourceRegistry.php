@@ -109,7 +109,9 @@ class CatalogSourceRegistry
      *     token: ?string,
      *     timeout: float,
      *     connect_timeout: float,
-     *     search_path: string
+     *     search_path: string,
+     *     discovery_path?: string,
+     *     capabilities?: array<int, string>
      * }  $config
      */
     public function buildHttpAdapter(array $config): HttpSourceAdapter
@@ -122,7 +124,9 @@ class CatalogSourceRegistry
             timeoutSeconds: (float) ($config['timeout'] ?? $this->defaultTimeoutSeconds),
             connectTimeoutSeconds: (float) ($config['connect_timeout'] ?? $this->defaultConnectTimeoutSeconds),
             searchPath: (string) ($config['search_path'] ?? '/api/v1/s2s/catalog/search'),
-            logger: $this->logger
+            logger: $this->logger,
+            capabilities: $config['capabilities'] ?? ['search'],
+            discoveryPath: (string) ($config['discovery_path'] ?? '/api/v1/s2s/catalog/discovery')
         );
     }
 

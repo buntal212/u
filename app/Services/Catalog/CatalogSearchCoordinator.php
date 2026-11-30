@@ -328,6 +328,8 @@ class CatalogSearchCoordinator
                 'code' => (string) ($item['source']['code'] ?? $fallbackSourceCode),
             ],
             'attributes' => $attributes,
+            'published_at' => isset($item['published_at']) && is_string($item['published_at']) && trim($item['published_at']) !== '' ? trim($item['published_at']) : null,
+            'updated_at' => isset($item['updated_at']) && is_string($item['updated_at']) && trim($item['updated_at']) !== '' ? trim($item['updated_at']) : null,
         ];
     }
 

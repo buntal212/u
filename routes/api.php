@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\V1\CatalogDiscoveryController;
 use App\Http\Controllers\Api\V1\CatalogSearchController;
 use App\Http\Controllers\Api\V1\NormalizeExampleController;
 use App\Http\Middleware\EnsureEngineeringReferenceEndpointIsEnabled;
@@ -20,4 +21,8 @@ Route::prefix('v1')->group(function (): void {
     Route::post('/catalog/search', CatalogSearchController::class)
         ->middleware(EnsureServerToServerAuthentication::class)
         ->name('api.v1.catalog.search');
+
+    Route::get('/catalog/discovery', CatalogDiscoveryController::class)
+        ->middleware(EnsureServerToServerAuthentication::class)
+        ->name('api.v1.catalog.discovery');
 });

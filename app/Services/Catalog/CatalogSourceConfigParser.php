@@ -16,7 +16,9 @@ class CatalogSourceConfigParser
      *     token: ?string,
      *     timeout: float,
      *     connect_timeout: float,
-     *     search_path: string
+     *     search_path: string,
+     *     discovery_path: string,
+     *     capabilities: array<int, string>
      * }>
      *
      * @throws InvalidCatalogSourceException
@@ -123,7 +125,40 @@ class CatalogSourceConfigParser
                 $searchPath = '/'.ltrim(trim($config['search_path']), '/');
             }
 
-            // 6. Validate and Resolve Token
+            // 6. Validate Discovery Path
+            $discoveryPath = '/api/v1/s2s/catalog/discovery';
+            if (isset($config['discovery_path'])) {
+                if (! is_string($config['discovery_path']) || trim($config['discovery_path']) === '') {
+                    throw new InvalidCatalogSourceException(
+                        "Source [{$sourceKey}] discovery_path must be a non-empty string."
+                    );
+                }
+                $discoveryPath = '/'.ltrim(trim($config['discovery_path']), '/');
+            }
+
+            // 7. Validate Capabilities
+            $capabilities = ['search'];
+            if (isset($config['capabilities'])) {
+                if (! is_array($config['capabilities'])) {
+                    throw new InvalidCatalogSourceException(
+                        "Source [{$sourceKey}] capabilities must be an array of strings."
+                    );
+                }
+                $parsedCaps = [];
+                foreach ($config['capabilities'] as $cap) {
+                    if (! is_string($cap) || trim($cap) === '') {
+                        throw new InvalidCatalogSourceException(
+                            "Source [{$sourceKey}] capability item must be a non-empty string."
+                        );
+                    }
+                    $parsedCaps[] = strtolower(trim($cap));
+                }
+                $capabilities = array_values(array_unique($parsedCaps));
+            } elseif (isset($config['discovery_path'])) {
+                $capabilities = ['search', 'discovery'];
+            }
+
+            // 8. Validate and Resolve Token
             $token = null;
             if (array_key_exists('token', $config) && $config['token'] !== null) {
                 if (! is_string($config['token'])) {
@@ -154,6 +189,8 @@ class CatalogSourceConfigParser
                 'timeout' => $timeout,
                 'connect_timeout' => $connectTimeout,
                 'search_path' => $searchPath,
+                'discovery_path' => $discoveryPath,
+                'capabilities' => $capabilities,
             ];
         }
 

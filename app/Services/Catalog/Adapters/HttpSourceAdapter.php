@@ -2,7 +2,7 @@
 
 namespace App\Services\Catalog\Adapters;
 
-use App\Contracts\Catalog\SourceAdapterInterface;
+use App\Contracts\Catalog\DiscoverySourceAdapterInterface;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Facade;
 use Illuminate\Support\Facades\Http;
@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Psr\Log\LoggerInterface;
 
-class HttpSourceAdapter implements SourceAdapterInterface
+class HttpSourceAdapter implements DiscoverySourceAdapterInterface
 {
     public function __construct(
         protected string $sourceCode,
@@ -21,8 +21,28 @@ class HttpSourceAdapter implements SourceAdapterInterface
         protected float $connectTimeoutSeconds = 1.0,
         protected string $searchPath = '/api/v1/s2s/catalog/search',
         protected ?LoggerInterface $logger = null,
-        protected ?string $correlationId = null
+        protected ?string $correlationId = null,
+        protected array $capabilities = ['search'],
+        protected string $discoveryPath = '/api/v1/s2s/catalog/discovery'
     ) {}
+
+    /**
+     * @return array<int, string>
+     */
+    public function getCapabilities(): array
+    {
+        return $this->capabilities;
+    }
+
+    public function hasCapability(string $capability): bool
+    {
+        return in_array(strtolower(trim($capability)), $this->capabilities, true);
+    }
+
+    public function getDiscoveryPath(): string
+    {
+        return $this->discoveryPath;
+    }
 
     public function getSourceCode(): string
     {
@@ -295,6 +315,164 @@ class HttpSourceAdapter implements SourceAdapterInterface
             $this->logWarning('Unexpected exception during source HTTP search', [
                 'source' => $this->sourceCode,
                 'exception' => $e::class,
+            ]);
+
+            return [
+                'status' => 'failed',
+                'error_code' => 'SOURCE_ERROR',
+                'message' => 'Terjadi kesalahan saat menghubungi aplikasi sumber.',
+            ];
+        }
+    }
+
+    /**
+     * Query discovery catalog items from the external source via HTTP S2S API.
+     *
+     * @return array{
+     *     status: 'completed'|'failed',
+     *     data?: array{
+     *         featured: array<int, array<string, mixed>>,
+     *         latest: array<int, array<string, mixed>>
+     *     },
+     *     error_code?: string,
+     *     message?: string
+     * }
+     */
+    public function discovery(int $featuredLimit = 10, int $latestLimit = 10): array
+    {
+        $url = rtrim($this->baseUrl, '/').'/'.ltrim($this->discoveryPath, '/');
+        $correlationId = $this->resolveCorrelationId();
+
+        try {
+            $client = Http::timeout($this->timeoutSeconds)
+                ->connectTimeout($this->connectTimeoutSeconds)
+                ->acceptJson();
+
+            if (! empty($this->token)) {
+                $client = $client->withToken($this->token);
+            }
+
+            if (! empty($correlationId)) {
+                $client = $client->withHeaders(['X-Correlation-ID' => $correlationId]);
+            }
+
+            $response = $client->get($url, [
+                'featured_limit' => $featuredLimit,
+                'latest_limit' => $latestLimit,
+            ]);
+
+            if ($response->status() === 429) {
+                $this->logWarning('Source rate limit exceeded during discovery', [
+                    'source' => $this->sourceCode,
+                    'status' => 429,
+                ]);
+
+                return [
+                    'status' => 'failed',
+                    'error_code' => 'SOURCE_RATE_LIMITED',
+                    'message' => 'Aplikasi sumber membatasi kuota permintaan.',
+                ];
+            }
+
+            if ($response->clientError()) {
+                $this->logWarning('Source rejected discovery request with 4xx status', [
+                    'source' => $this->sourceCode,
+                    'status' => $response->status(),
+                ]);
+
+                return [
+                    'status' => 'failed',
+                    'error_code' => 'SOURCE_INVALID_REQUEST',
+                    'message' => 'Permintaan discovery ke aplikasi sumber tidak valid.',
+                ];
+            }
+
+            if ($response->serverError()) {
+                $this->logWarning('Source server returned error status during discovery', [
+                    'source' => $this->sourceCode,
+                    'status' => $response->status(),
+                ]);
+
+                return [
+                    'status' => 'failed',
+                    'error_code' => 'SOURCE_UNAVAILABLE',
+                    'message' => 'Aplikasi sumber sedang mengalami gangguan.',
+                ];
+            }
+
+            if (! $response->successful()) {
+                $this->logWarning('Source returned unexpected non-success status during discovery', [
+                    'source' => $this->sourceCode,
+                    'status' => $response->status(),
+                ]);
+
+                return [
+                    'status' => 'failed',
+                    'error_code' => 'SOURCE_ERROR',
+                    'message' => 'Aplikasi sumber mengembalikan status tidak terduga.',
+                ];
+            }
+
+            $json = $response->json();
+            if ($json === null || ! is_array($json)) {
+                $this->logWarning('Source discovery response is not valid JSON', [
+                    'source' => $this->sourceCode,
+                ]);
+
+                return [
+                    'status' => 'failed',
+                    'error_code' => 'SOURCE_MALFORMED_RESPONSE',
+                    'message' => 'Format data dari aplikasi sumber tidak valid.',
+                ];
+            }
+
+            $data = $json['data'] ?? $json;
+            if (! is_array($data)) {
+                $this->logWarning('Source discovery response data is not an array/object', [
+                    'source' => $this->sourceCode,
+                ]);
+
+                return [
+                    'status' => 'failed',
+                    'error_code' => 'SOURCE_MALFORMED_RESPONSE',
+                    'message' => 'Format data discovery dari aplikasi sumber tidak valid.',
+                ];
+            }
+
+            $featured = isset($data['featured']) && is_array($data['featured']) ? $data['featured'] : [];
+            $latest = isset($data['latest']) && is_array($data['latest']) ? $data['latest'] : [];
+
+            return [
+                'status' => 'completed',
+                'data' => [
+                    'featured' => $featured,
+                    'latest' => $latest,
+                ],
+            ];
+        } catch (ConnectionException $e) {
+            $msg = strtolower($e->getMessage());
+            $isTimeout = str_contains($msg, 'timeout')
+                || str_contains($msg, 'timed out')
+                || str_contains($msg, 'curl error 28');
+
+            $this->logWarning($isTimeout ? 'Source discovery request timed out' : 'Source discovery connection failed', [
+                'source' => $this->sourceCode,
+                'timeout_seconds' => $this->timeoutSeconds,
+                'message' => $e->getMessage(),
+            ]);
+
+            return [
+                'status' => 'failed',
+                'error_code' => $isTimeout ? 'SOURCE_TIMEOUT' : 'SOURCE_CONNECTION_ERROR',
+                'message' => $isTimeout
+                    ? 'Koneksi ke aplikasi sumber melebihi batas waktu.'
+                    : 'Tidak dapat terhubung ke aplikasi sumber.',
+            ];
+        } catch (\Throwable $e) {
+            $this->logWarning('Unexpected exception during source HTTP discovery', [
+                'source' => $this->sourceCode,
+                'exception' => $e::class,
+                'message' => $e->getMessage(),
             ]);
 
             return [

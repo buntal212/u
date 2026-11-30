@@ -2,9 +2,9 @@
 
 namespace App\Services\Catalog\Adapters;
 
-use App\Contracts\Catalog\SourceAdapterInterface;
+use App\Contracts\Catalog\DiscoverySourceAdapterInterface;
 
-class MockFlakySourceAdapter implements SourceAdapterInterface
+class MockFlakySourceAdapter implements DiscoverySourceAdapterInterface
 {
     public function __construct(
         protected int $delayMicroseconds = 450000 // 450ms
@@ -18,6 +18,17 @@ class MockFlakySourceAdapter implements SourceAdapterInterface
     public function getSourceName(): string
     {
         return 'Aset & Properti';
+    }
+
+    public function hasCapability(string $capability): bool
+    {
+        // By design, mock_aset only supports search, not discovery (to verify unsupported handling)
+        return strtolower(trim($capability)) === 'search';
+    }
+
+    public function getCapabilities(): array
+    {
+        return ['search'];
     }
 
     public function search(string $query, int $limit = 20): array
@@ -61,18 +72,18 @@ class MockFlakySourceAdapter implements SourceAdapterInterface
                 ],
                 'availability' => 'available',
                 'provider' => [
-                    'id' => 'tenant-ast-01',
+                    'id' => 'tenant-ast-02',
                     'code' => 'AST-PRV-01',
-                    'name' => 'Properti Nusantara Mandiri',
+                    'name' => 'Griya Makmur Property',
                     'image' => null,
                     'contact' => [
                         'phone' => '+6281122334455',
                         'whatsapp' => '+6281122334455',
                     ],
                     'location' => [
-                        'address' => 'Jl. Palagan Tentara Pelajar KM 9, Sleman',
-                        'latitude' => -7.7210,
-                        'longitude' => 110.3750,
+                        'address' => 'Jl. Palagan Tentara Pelajar KM 8, Ngaglik',
+                        'latitude' => -7.7234,
+                        'longitude' => 110.3789,
                     ],
                 ],
                 'source' => ['code' => $this->getSourceCode()],
@@ -82,6 +93,15 @@ class MockFlakySourceAdapter implements SourceAdapterInterface
         return [
             'status' => 'completed',
             'data' => array_slice($items, 0, $limit),
+        ];
+    }
+
+    public function discovery(int $featuredLimit = 10, int $latestLimit = 10): array
+    {
+        return [
+            'status' => 'failed',
+            'error_code' => 'CAPABILITY_UNSUPPORTED',
+            'message' => 'Sumber tidak mendukung operasi discovery.',
         ];
     }
 }
